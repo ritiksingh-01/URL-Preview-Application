@@ -8,12 +8,19 @@ const Register = () => {
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
   const navigate = useNavigate();
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    handleRegister({ username, email, password });
-    navigate("/");
+    setError("");
+
+    try {
+      await handleRegister({ username, email, password });
+      navigate("/");
+    } catch (authError) {
+      setError(authError?.response?.data?.message || "Unable to create this account right now.");
+    }
   };
   if (loading) {
     return (
@@ -67,6 +74,7 @@ const Register = () => {
 
           <button className="button primary-button">Submit</button>
         </form>
+        {error ? <p className="form-error">{error}</p> : null}
         <p>
           Already have an account? <Link to={"/login"}>Login</Link>
         </p>

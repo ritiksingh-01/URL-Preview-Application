@@ -1,5 +1,6 @@
 const express = require('express')
 const authRouter = require("./routes/auth.routes")
+const urlRouter = require("./routes/url.routes")
 const cookieParser = require("cookie-parser")
 const cors = require("cors")
 
@@ -16,6 +17,7 @@ app.use(cookieParser());
 
 // using all the routes here
 app.use("/api/auth", authRouter)
+app.use("/api/urls", urlRouter)
 
 
 module.exports = app

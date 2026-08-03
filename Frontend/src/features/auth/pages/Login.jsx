@@ -9,12 +9,19 @@ const Login = () => {
     
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
+    const [error, setError] = useState("");
     const { loading, handleLogin } = useAuth();
     
   const handleSubmit = async (e) => {
     e.preventDefault();
-    handleLogin({ email, password });
-    navigate("/");
+    setError("");
+
+    try {
+      await handleLogin({ email, password });
+      navigate("/");
+    } catch (authError) {
+      setError(authError?.response?.data?.message || "Unable to log in right now.");
+    }
   };
   if (loading) {
     return (
@@ -55,6 +62,7 @@ const Login = () => {
 
           <button className="button primary-button">Login</button>
         </form>
+        {error ? <p className="form-error">{error}</p> : null}
         <p>
           Don't have an account? <Link to={"/register"}>Register</Link>
         </p>
