@@ -40,7 +40,7 @@ function getSavedUrlId(savedUrl) {
 const getPreviewImageSrc = (previewUrl) => {
   if (!previewUrl) return "";
   if (previewUrl.startsWith("/uploads/")) {
-    return `http://localhost:3000${previewUrl}`;
+    return `${import.meta.env.VITE_API_URL || "http://localhost:3000"}${previewUrl}`;
   }
   return previewUrl;
 };
