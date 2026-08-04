@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useAuth } from "../hooks/useAuth";
-import { createSavedUrl, deleteSavedUrl, getSavedUrls } from "../services/url.api";
+import { createSavedUrl, deleteSavedUrl, getSavedUrls, fetchLivePreview } from "../services/url.api";
 import "../auth.form.scss";
 import "../home.scss";
 
@@ -23,22 +23,15 @@ function normalizeUrl(inputUrl) {
   }
 }
 
-function buildPreviewUrl(inputUrl) {
-  const normalizedUrl = normalizeUrl(inputUrl);
-
-  if (!normalizedUrl || normalizedUrl.includes("justdial.com")) {
-    return "";
-  }
-
-  return `https://api.microlink.io/?url=${encodeURIComponent(normalizedUrl)}&screenshot=true&meta=false&embed=screenshot.url`;
-}
-
 function getSavedUrlId(savedUrl) {
   return savedUrl?._id || savedUrl?.id || "";
 }
 
 const getPreviewImageSrc = (previewUrl) => {
   if (!previewUrl) return "";
+  if (previewUrl.startsWith("data:")) {
+    return previewUrl;
+  }
   if (previewUrl.startsWith("/uploads/")) {
     return `${import.meta.env.VITE_API_URL || "http://localhost:3000"}${previewUrl}`;
   }
@@ -66,15 +59,13 @@ const Home = () => {
         const data = await getSavedUrls();
         setSavedUrls(data.savedUrls ?? []);
       } catch (err) {
-        console.log(err)
+        console.log(err);
         setError("Unable to load saved URLs right now.");
       }
     };
 
     loadSavedUrls();
   }, [user]);
-
-  const previewUrl = buildPreviewUrl(url);
 
   const clearUrlInput = () => {
     setUrl("");
@@ -189,7 +180,7 @@ const Home = () => {
               </button>
             ) : null}
             <button className="button primary-button" type="submit" disabled={isSubmitting}>
-              {isSubmitting ? "Saving..." : "Preview & Save"}
+              {isSubmitting ? "Generating Preview..." : "Preview & Save"}
             </button>
           </div>
           {error ? <p className="form-error">{error}</p> : null}
@@ -198,11 +189,11 @@ const Home = () => {
         <section className="preview-panel">
           <div className="section-heading">
             <h2>Live preview</h2>
-            <p>This is the preview for the URL you are typing now.</p>
+            <p>This is the preview for your generated URL.</p>
           </div>
           {activePreview ? (
             <div className="preview-card">
-              {activePreview.previewType === "screenshot" && (
+              {(activePreview.previewType === "screenshot" || activePreview.type === "screenshot") && (
                 <img
                   src={getPreviewImageSrc(activePreview.previewUrl)}
                   title="Website preview"
@@ -212,7 +203,7 @@ const Home = () => {
                   }}
                 />
               )}
-              {activePreview.previewType === "metadata" && (
+              {(activePreview.previewType === "metadata" || activePreview.type === "metadata") && (
                 <div className="metadata-preview">
                   <div className="metadata-header">
                     {activePreview.favicon && (
@@ -239,7 +230,7 @@ const Home = () => {
                   )}
                 </div>
               )}
-              {activePreview.previewType === "fallback" && (
+              {(activePreview.previewType === "fallback" || activePreview.type === "fallback") && (
                 <div className="fallback-preview">
                   <div className="metadata-header">
                     {activePreview.favicon ? (
@@ -262,22 +253,9 @@ const Home = () => {
                 </div>
               )}
             </div>
-          ) : previewUrl ? (
-            <div className="preview-card">
-              <img
-                src={previewUrl}
-                title="Website preview"
-                alt="Website preview"
-                onError={(event) => {
-                  event.currentTarget.alt = "Preview image could not load for this URL.";
-                }}
-              />
-            </div>
           ) : (
             <div className="empty-state">
-              {url.includes("justdial.com")
-                ? "Live preview is restricted for this website. Click 'Preview & Save' to generate a preview."
-                : "Enter a valid website URL to see a preview."}
+              Enter a valid website URL and click 'Preview & Save' to generate a preview.
             </div>
           )}
         </section>

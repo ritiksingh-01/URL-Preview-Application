@@ -43,8 +43,18 @@ const urlSchema = new mongoose.Schema(
     },
     previewProvider: {
       type: String,
-      enum: ["playwright", "browserless", "metadata", "fallback"],
-      default: "playwright",
+      enum: [
+        "playwright",
+        "puppeteer",
+        "selenium",
+        "crawlee",
+        "browserless",
+        "microlink",
+        "link-preview-js",
+        "metadata",
+        "fallback",
+      ],
+      default: "crawlee",
     },
   },
   {

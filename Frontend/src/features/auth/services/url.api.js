@@ -23,6 +23,15 @@ export async function createSavedUrl({ url }) {
   }
 }
 
+export async function fetchLivePreview({ url }) {
+  try {
+    const response = await api.post("/api/urls/preview", { url });
+    return response.data;
+  } catch (error) {
+    throw error;
+  }
+}
+
 export async function deleteSavedUrl(id) {
   try {
     const response = await api.delete(`/api/urls/${id}`);

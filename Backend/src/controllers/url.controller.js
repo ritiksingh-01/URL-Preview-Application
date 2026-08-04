@@ -49,6 +49,29 @@ async function createUrlPreviewController(req, res) {
   }
 }
 
+async function getLivePreviewController(req, res) {
+  const { url } = req.body;
+
+  if (!url || !url.trim()) {
+    return res.status(400).json({
+      message: "Please provide a valid website URL.",
+    });
+  }
+
+  try {
+    const previewData = await generatePreview(url);
+    return res.status(200).json({
+      message: "Preview generated successfully.",
+      preview: previewData,
+    });
+  } catch (error) {
+    console.error("[LIVE_PREVIEW_ERROR]", error.message);
+    return res.status(400).json({
+      message: error.message || "Failed to generate website preview.",
+    });
+  }
+}
+
 async function getUrlPreviewsController(req, res) {
   const savedUrls = await urlModel
     .find({ userId: req.user.id })
@@ -88,6 +111,7 @@ async function deleteUrlPreviewController(req, res) {
 
 module.exports = {
   createUrlPreviewController,
+  getLivePreviewController,
   getUrlPreviewsController,
   deleteUrlPreviewController,
 };

@@ -23,7 +23,7 @@ const tokenBlacklistModel = require("../models/blacklist.model")
         next();
     }catch(err){
         return res.status(401).json({
-            messsage: "Invalid token."
+            message: "Invalid token."
         })
     }
 }
