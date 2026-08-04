@@ -614,6 +614,23 @@ async function generatePreview(url) {
   const urlObj = new URL(normalizedUrl);
   console.log(`\n[PREVIEW_START] ${urlObj.hostname}`);
 
+  // WAF Anti-Bot Direct Handler: Deep listing URLs on sites like Justdial block all cloud screenshot services.
+  if (urlObj.hostname.includes("justdial.com") && urlObj.pathname.length > 5) {
+    console.log("[PREVIEW] WAF-restricted deep path detected. Routing directly to Smart Slug Extractor.");
+    const smartMeta = extractSmartSlugMetadata(normalizedUrl);
+    if (smartMeta && smartMeta.title) {
+      return {
+        type: "metadata",
+        provider: "metadata",
+        previewUrl: smartMeta.favicon,
+        title: smartMeta.title,
+        description: smartMeta.description,
+        favicon: smartMeta.favicon,
+        hostname: smartMeta.hostname,
+      };
+    }
+  }
+
   // 1. Crawlee
   console.log("[PREVIEW] Trying Crawlee");
   try {
