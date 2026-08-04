@@ -50,8 +50,6 @@ const urlSchema = new mongoose.Schema(
         "crawlee",
         "browserless",
         "thumio",
-        "microlink",
-        "link-preview-js",
         "metadata",
         "fallback",
       ],

@@ -1,10 +1,10 @@
-# 🔗 URL Preview Application
+# URL Preview Application
 
-A full-stack web application that generates rich link previews for any URL. Users can authenticate, save URLs, and view metadata previews (title, description, screenshot) powered by Playwright headless browsing.
+A full-stack web application that generates rich link previews for any URL. Users can register, authenticate, save URLs to their personal dashboard, and view scraped metadata — including titles, descriptions, favicons, and screenshots — powered by a multi-engine headless browsing pipeline.
 
 ---
 
-## 📋 Table of Contents
+## Table of Contents
 
 - [Features](#features)
 - [Tech Stack](#tech-stack)
@@ -16,89 +16,102 @@ A full-stack web application that generates rich link previews for any URL. User
   - [3. Frontend Setup](#3-frontend-setup)
 - [Environment Variables](#environment-variables)
 - [API Reference](#api-reference)
-- [Deployment](#deployment)
-  - [Frontend — Vercel](#frontend--vercel)
-  - [Backend — Render](#backend--render)
 - [Scripts](#scripts)
 - [Contributing](#contributing)
+- [License](#license)
 
 ---
 
+## Features
 
-## ✨ Features
-
-- 🔐 **User Authentication** — Register, login, and logout with JWT-based auth stored in HTTP-only cookies
-- 🌐 **URL Preview Generation** — Scrapes metadata (title, description, favicon, screenshot) using Playwright
-- 💾 **Save & Manage Links** — Save previews to your personal dashboard, delete when no longer needed
-- 📸 **Screenshot Capture** — Headless browser screenshots of any URL
-- 🛡️ **Protected Routes** — All preview operations require authentication
+- **User Authentication** — Register and log in using JWT tokens stored in HTTP-only cookies, with a token blacklist for secure logout
+- **URL Preview Generation** — Fetch rich metadata (title, description, favicon, OG image) and screenshots from any public URL
+- **Live Preview** — Instantly preview a URL without saving it to your account
+- **Save & Manage Links** — Persist previews to your personal dashboard and delete them when no longer needed
+- **Multi-Engine Scraping** — A resilient scraping pipeline with automatic fallback across Playwright, Crawlee, Puppeteer, Selenium, and static metadata parsing
+- **SSRF Protection** — DNS resolution checks block requests to private and loopback IP ranges
+- **Protected Routes** — All data operations require a valid authentication token
 
 ---
 
-## 🛠 Tech Stack
+## Tech Stack
 
 ### Backend
+
 | Technology | Purpose |
 |---|---|
 | **Node.js + Express 5** | REST API server |
 | **MongoDB + Mongoose** | Database & ODM |
-| **Playwright** | Headless browser for URL scraping & screenshots |
+| **Playwright** | Primary headless browser engine for scraping & screenshots |
+| **Crawlee** | Crawling orchestration with in-memory execution |
+| **Puppeteer** | Secondary headless browser fallback |
+| **Selenium WebDriver** | Tertiary browser fallback |
 | **JWT + bcryptjs** | Authentication & password hashing |
 | **cookie-parser** | HTTP-only cookie management |
+| **cors** | Cross-origin request handling |
 | **dotenv** | Environment configuration |
 | **nodemon** | Development auto-reload |
 
 ### Frontend
+
 | Technology | Purpose |
 |---|---|
 | **React 19** | UI library |
-| **Vite** | Build tool & dev server |
+| **Vite 8** | Build tool & development server |
 | **React Router v7** | Client-side routing |
-| **Axios** | HTTP client |
+| **Axios** | HTTP client for API requests |
 | **Sass** | CSS preprocessor |
 
 ---
 
-## 📁 Project Structure
+## Project Structure
 
 ```
 URL-Preview-Application/
 ├── Backend/
 │   ├── src/
-│   │   ├── app.js              # Express app setup & middleware
+│   │   ├── app.js                    # Express app setup, middleware & route mounting
 │   │   ├── config/
-│   │   │   └── database.js     # MongoDB connection
+│   │   │   └── database.js           # MongoDB connection
 │   │   ├── controllers/
-│   │   │   ├── auth.controller.js
-│   │   │   └── url.controller.js
+│   │   │   ├── auth.controller.js    # Register, login, logout, get-me
+│   │   │   └── url.controller.js     # Create, list, live-preview, delete
 │   │   ├── middleware/
-│   │   │   └── auth.middleware.js
+│   │   │   └── auth.middleware.js    # JWT verification & blacklist check
 │   │   ├── models/
+│   │   │   ├── user.model.js         # User schema
+│   │   │   ├── url.model.js          # Saved URL preview schema
+│   │   │   └── blacklist.model.js    # Token blacklist schema
 │   │   ├── routes/
-│   │   │   ├── auth.routes.js  # /api/auth/*
-│   │   │   └── url.routes.js   # /api/urls/*
+│   │   │   ├── auth.routes.js        # /api/auth/*
+│   │   │   └── url.routes.js         # /api/urls/*
 │   │   └── services/
-│   │       └── preview.service.js  # Playwright scraping logic
-│   ├── scripts/
-│   │   ├── test-playwright.js          # Playwright smoke test
-│   │   └── test-browserless-function.js
-│   ├── uploads/                # Stored screenshots
-│   ├── server.js               # Entry point
+│   │       └── preview.service.js    # Multi-engine scraping & screenshot pipeline
+│   ├── uploads/                      # Locally stored screenshot files
+│   ├── server.js                     # Application entry point
 │   ├── package.json
-│   └── .env                    # Environment variables (not committed)
+│   └── .env                          # Environment variables (not committed)
 │
 └── Frontend/
     ├── src/
-    │   ├── main.jsx            # React entry point
-    │   ├── App.jsx
-    │   ├── app.routes.jsx      # React Router config
+    │   ├── main.jsx                  # React entry point
+    │   ├── App.jsx                   # Root component
+    │   ├── app.routes.jsx            # React Router configuration
     │   ├── features/
     │   │   └── auth/
-    │   │       └── pages/
-    │   │           ├── Home.jsx
-    │   │           ├── Login.jsx
-    │   │           └── Register.jsx
-    │   └── style/              # Sass stylesheets
+    │   │       ├── pages/
+    │   │       │   ├── Home.jsx      # Dashboard — save & manage URL previews
+    │   │       │   ├── Login.jsx     # Login page
+    │   │       │   └── Register.jsx  # Registration page
+    │   │       ├── hooks/
+    │   │       │   └── useAuth.js    # Authentication hook
+    │   │       ├── services/
+    │   │       │   ├── auth.api.js   # Auth API calls
+    │   │       │   └── url.api.js    # URL preview API calls
+    │   │       ├── auth.context.jsx  # Auth state context provider
+    │   │       ├── auth.form.scss    # Form styles
+    │   │       └── home.scss         # Dashboard styles
+    │   └── style/                    # Global Sass stylesheets
     ├── index.html
     ├── vite.config.js
     └── package.json
@@ -106,20 +119,20 @@ URL-Preview-Application/
 
 ---
 
-## ✅ Prerequisites
+## Prerequisites
 
-Make sure you have the following installed before getting started:
+Ensure the following are installed before getting started:
 
-- **Node.js** v18+ — [Download](https://nodejs.org/)
-- **npm** v9+ (comes with Node.js)
-- **MongoDB** — Either a local instance or a [MongoDB Atlas](https://www.mongodb.com/atlas) cluster
-- **Git** — [Download](https://git-scm.com/)
+- **Node.js** v18 or higher — [nodejs.org](https://nodejs.org/)
+- **npm** v9 or higher (bundled with Node.js)
+- **MongoDB** — a local instance or a [MongoDB Atlas](https://www.mongodb.com/atlas) cloud cluster
+- **Git** — [git-scm.com](https://git-scm.com/)
 
-> **Note:** Playwright will automatically download its browser binaries during `npm install`. This requires an internet connection and ~300 MB of disk space.
+> **Note:** Playwright downloads its browser binaries automatically during `npm install`. This requires an active internet connection and approximately 300 MB of free disk space.
 
 ---
 
-## 🚀 Getting Started
+## Getting Started
 
 ### 1. Clone the Repository
 
@@ -132,49 +145,42 @@ cd URL-Preview-Application
 
 ### 2. Backend Setup
 
+**Install dependencies:**
+
 ```bash
 cd Backend
 npm install
 ```
 
-#### Install Playwright Browsers
-
-After installing dependencies, download the Playwright browser binaries (Chromium):
+**Install Playwright's Chromium browser:**
 
 ```bash
 npx playwright install chromium
 ```
 
-#### Configure Environment Variables
+**Configure environment variables:**
 
-Create a `.env` file inside the `Backend/` directory:
+Create a `.env` file inside the `Backend/` directory (see [Environment Variables](#environment-variables) for details):
 
-```bash
-# Backend/.env
+```env
 MONGO_URI=mongodb+srv://<username>:<password>@cluster0.xxxxxx.mongodb.net/url-preview
 JWT_SECRET=your_super_secret_jwt_key_here
-BROWSERLESS_TOKEN=your_browserless_token_here   # Optional — only if using Browserless.io
+PORT=3000
 ```
 
-> See [Environment Variables](#environment-variables) below for a full description of each variable.
-
-#### Start the Backend Server
+**Start the development server:**
 
 ```bash
-# Development mode (auto-reload via nodemon)
-npx nodemon server.js
-
-# OR — Production mode
-node server.js
+npm run dev
 ```
 
-The backend API will be available at **http://localhost:3000**
+The API will be available at `http://localhost:3000`.
 
 ---
 
 ### 3. Frontend Setup
 
-Open a **new terminal** in the project root and run:
+Open a **new terminal** from the project root and run:
 
 ```bash
 cd Frontend
@@ -182,23 +188,23 @@ npm install
 npm run dev
 ```
 
-The frontend dev server will start at **http://localhost:5173**
+The frontend dev server will start at `http://localhost:5173`.
 
-> Make sure the backend server is running before using the app.
+> Make sure the backend server is running before interacting with the application.
 
 ---
 
-## ⚙️ Environment Variables
+## Environment Variables
 
-All environment variables live in `Backend/.env`. **Never commit this file** — it is already listed in `.gitignore`.
+All environment variables are defined in `Backend/.env`. **This file must never be committed** — it is already included in `.gitignore`.
 
 | Variable | Required | Description |
 |---|---|---|
-| `MONGO_URI` | ✅ Yes | MongoDB connection string (Atlas or `mongodb://localhost:27017/url-preview`) |
-| `JWT_SECRET` | ✅ Yes | Secret key used to sign JWT tokens. Use a long random string. |
-| `BROWSERLESS_TOKEN` | ⚠️ Optional | API token for [Browserless.io](https://browserless.io). Only required if using the cloud-based scraping service instead of local Playwright. |
+| `MONGO_URI` | ✅ Yes | MongoDB connection string. Accepts both local (`mongodb://localhost:27017/url-preview`) and Atlas URIs. |
+| `JWT_SECRET` | ✅ Yes | Secret key used to sign and verify JWT tokens. Use a long, randomly generated string. |
+| `PORT` | ⚠️ Optional | Port the Express server listens on. Defaults to `3000` if not set. |
 
-**Generate a secure `JWT_SECRET` with Node.js:**
+**Generate a cryptographically secure `JWT_SECRET`:**
 
 ```bash
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
@@ -206,125 +212,50 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 
 ---
 
-## 📡 API Reference
+## API Reference
 
-Base URL: `http://localhost:3000`
+**Base URL:** `http://localhost:3000`
 
-### Auth Endpoints — `/api/auth`
+### Authentication — `/api/auth`
 
 | Method | Endpoint | Access | Description |
 |---|---|---|---|
 | `POST` | `/api/auth/register` | Public | Register a new user account |
-| `POST` | `/api/auth/login` | Public | Login and receive a JWT auth cookie |
-| `GET` | `/api/auth/logout` | Public | Clear the auth cookie (logout) |
-| `GET` | `/api/auth/get-me` | 🔒 Private | Get the currently logged-in user's details |
+| `POST` | `/api/auth/login` | Public | Log in and receive a JWT cookie |
+| `GET` | `/api/auth/logout` | Public | Clear the auth cookie and blacklist the token |
+| `GET` | `/api/auth/get-me` | 🔒 Private | Return the currently authenticated user's details |
 
-### URL Preview Endpoints — `/api/urls`
+### URL Previews — `/api/urls`
 
 | Method | Endpoint | Access | Description |
 |---|---|---|---|
-| `POST` | `/api/urls` | 🔒 Private | Generate and save a new URL preview |
-| `GET` | `/api/urls` | 🔒 Private | Retrieve all saved URL previews for the logged-in user |
+| `POST` | `/api/urls` | 🔒 Private | Generate and persist a new URL preview |
+| `POST` | `/api/urls/preview` | 🔒 Private | Generate a live URL preview without saving |
+| `GET` | `/api/urls` | 🔒 Private | Retrieve all saved previews for the authenticated user |
 | `DELETE` | `/api/urls/:id` | 🔒 Private | Delete a saved URL preview by its ID |
 
-> 🔒 **Private** routes require a valid JWT cookie obtained after a successful login.
+> **🔒 Private** endpoints require a valid JWT cookie, obtained after a successful login.
 
 ---
 
-## 🚀 Deployment
-
-### Frontend — Vercel
-
-The frontend is deployed at **https://url-preview-application.vercel.app**
-
-Vercel auto-deploys from the `Frontend/` directory on every push. No extra configuration is needed.
-
----
-
-### Backend — Render
-
-#### Option A — Auto-deploy with `render.yaml` (recommended)
-
-A [`render.yaml`](./render.yaml) is included at the project root. Simply:
-
-1. Go to [render.com](https://render.com) → **New** → **Blueprint**
-2. Connect your GitHub repository
-3. Render will detect `render.yaml` and configure the service automatically
-4. In the **Environment** tab, add your secret env vars:
-
-| Key | Value |
-|---|---|
-| `MONGO_URI` | Your MongoDB Atlas connection string |
-| `JWT_SECRET` | A long random secret string |
-| `BROWSERLESS_TOKEN` | *(Optional)* Your Browserless.io token |
-
-#### Option B — Manual setup on Render
-
-1. Go to [render.com](https://render.com) → **New** → **Web Service**
-2. Connect your GitHub repo
-3. Set the **Root Directory** to `Backend`
-4. Fill in the build & start commands:
-
-| Setting | Value |
-|---|---|
-| **Build Command** | `npm install && npm run build` |
-| **Start Command** | `npm start` |
-| **Node Version** | `18` or higher |
-
-5. Add the environment variables listed in the table above
-6. Click **Deploy**
-
-#### ⚠️ Important — Cookie / SameSite note
-
-Because the frontend (Vercel) and backend (Render) are on **different domains**, JWT cookies set with `SameSite=Strict` or `SameSite=Lax` will be blocked by the browser.
-
-Make sure your auth cookie is set with:
-```js
-res.cookie("token", token, {
-  httpOnly: true,
-  secure: true,        // required for cross-origin HTTPS
-  sameSite: "none",    // required for cross-origin requests
-});
-```
-
-If you see 401 errors on the production frontend even after login, this is the most likely cause.
-
----
-
-## 📜 Scripts
-
+## Scripts
 
 ### Backend
 
 | Command | Description |
 |---|---|
-| `npx nodemon server.js` | Start dev server with hot-reload |
-| `node server.js` | Start production server |
-| `node scripts/test-playwright.js` | Run Playwright smoke test against sample URLs |
-| `node scripts/test-browserless-function.js` | Run Browserless.io integration test |
-| `npx playwright install chromium` | Download Playwright's Chromium browser |
+| `npm run dev` | Start the development server with hot-reload via nodemon |
+| `npm start` | Start the server in production mode |
+| `npm run build` | Install Playwright's Chromium browser (used in CI/CD pipelines) |
+| `npx playwright install chromium` | Manually download Playwright's Chromium binary |
 
 ### Frontend
 
 | Command | Description |
 |---|---|
-| `npm run dev` | Start Vite development server (HMR enabled) |
-| `npm run build` | Build optimized production bundle |
-| `npm run preview` | Serve the production build locally |
-| `npm run lint` | Lint source files with ESLint |
+| `npm run dev` | Start the Vite development server with HMR |
+| `npm run build` | Compile and bundle the app for production |
+| `npm run preview` | Serve the production build locally for inspection |
+| `npm run lint` | Run ESLint across all source files |
 
 ---
-
-## 🤝 Contributing
-
-1. Fork the repository
-2. Create a feature branch: `git checkout -b feature/your-feature-name`
-3. Commit your changes: `git commit -m 'feat: add your feature'`
-4. Push to the branch: `git push origin feature/your-feature-name`
-5. Open a Pull Request
-
----
-
-## 📄 License
-
-This project is open source and available under the [MIT License](LICENSE).
