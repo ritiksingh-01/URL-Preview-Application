@@ -12,9 +12,39 @@ const urlSchema = new mongoose.Schema(
       required: true,
       trim: true,
     },
+    previewType: {
+      type: String,
+      enum: ["screenshot", "metadata", "fallback"],
+      default: "screenshot",
+    },
     previewUrl: {
       type: String,
-      required: true,
+      required: false,
+    },
+    title: {
+      type: String,
+      default: "",
+    },
+    description: {
+      type: String,
+      default: "",
+    },
+    image: {
+      type: String,
+      default: "",
+    },
+    favicon: {
+      type: String,
+      default: "",
+    },
+    hostname: {
+      type: String,
+      default: "",
+    },
+    previewProvider: {
+      type: String,
+      enum: ["playwright", "browserless", "metadata", "fallback"],
+      default: "playwright",
     },
   },
   {

@@ -1,50 +1,52 @@
 const mongoose = require("mongoose");
 const urlModel = require("../models/url.model");
-
-function normalizeUrl(inputUrl) {
-  const trimmedUrl = inputUrl?.trim();
-
-  if (!trimmedUrl) {
-    return null;
-  }
-
-  try {
-    return new URL(trimmedUrl).toString();
-  } catch (error) {
-    try {
-      return new URL(`https://${trimmedUrl}`).toString();
-    } catch (fallbackError) {
-      return null;
-    }
-  }
-}
-
-function buildPreviewUrl(normalizedUrl) {
-  return `https://api.microlink.io/?url=${encodeURIComponent(normalizedUrl)}&screenshot=true&meta=false&embed=screenshot.url`;
-}
+const { generatePreview } = require("../services/preview.service");
 
 async function createUrlPreviewController(req, res) {
-  const { url, previewUrl: clientPreviewUrl } = req.body;
-  const normalizedUrl = normalizeUrl(url);
+  const { url } = req.body;
 
-  if (!normalizedUrl) {
+  if (!url || !url.trim()) {
     return res.status(400).json({
       message: "Please provide a valid website URL.",
     });
   }
 
-  const previewUrl = clientPreviewUrl || buildPreviewUrl(normalizedUrl);
+  try {
+    const previewData = await generatePreview(url);
 
-  const savedUrl = await urlModel.create({
-    userId: req.user.id,
-    url: normalizedUrl,
-    previewUrl,
-  });
+    const savedUrl = await urlModel.create({
+      userId: req.user.id,
+      url: previewData.url || url.trim(),
+      previewType: previewData.type,
+      previewUrl: previewData.previewUrl,
+      title: previewData.title,
+      description: previewData.description,
+      image: previewData.image,
+      favicon: previewData.favicon,
+      hostname: previewData.hostname,
+      previewProvider: previewData.provider,
+    });
 
-  return res.status(201).json({
-    message: "URL preview saved successfully.",
-    savedUrl,
-  });
+    return res.status(201).json({
+      message: "URL preview saved successfully.",
+      savedUrl,
+    });
+  } catch (error) {
+    console.error("[PREVIEW_CONTROLLER_ERROR]", error.message);
+    if (
+      error.message.includes("Invalid URL") ||
+      error.message.includes("protocols are allowed") ||
+      error.message.includes("blocked") ||
+      error.message.includes("Please provide a valid website")
+    ) {
+      return res.status(400).json({
+        message: error.message,
+      });
+    }
+    return res.status(500).json({
+      message: "An internal server error occurred while processing the URL preview.",
+    });
+  }
 }
 
 async function getUrlPreviewsController(req, res) {

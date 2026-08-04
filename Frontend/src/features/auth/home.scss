@@ -213,3 +213,131 @@
     text-align: center;
   }
 }
+
+.metadata-preview {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  gap: 0.5rem;
+  text-align: left;
+  
+  .metadata-link {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    gap: 0.5rem;
+    color: inherit;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .metadata-header {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .metadata-favicon {
+    width: 1rem;
+    height: 1rem;
+    object-fit: contain;
+    border-radius: 2px;
+  }
+
+  .metadata-hostname {
+    font-size: 0.8rem;
+    color: rgba(255, 255, 255, 0.5);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  .metadata-title {
+    font-size: 1.05rem;
+    font-weight: 600;
+    margin: 0;
+    color: #ffffff;
+    line-height: 1.3;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .metadata-description {
+    font-size: 0.85rem;
+    color: rgba(245, 245, 245, 0.6);
+    margin: 0;
+    line-height: 1.4;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .metadata-image {
+    width: 100%;
+    height: 140px;
+    object-fit: cover;
+    border-radius: 0.5rem;
+    margin-top: auto;
+    background: rgba(255, 255, 255, 0.02);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+}
+
+.fallback-preview {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  gap: 0.75rem;
+  text-align: left;
+
+  .metadata-header {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .metadata-favicon {
+    width: 1rem;
+    height: 1rem;
+    object-fit: contain;
+  }
+
+  .fallback-favicon-placeholder {
+    font-size: 1rem;
+  }
+
+  .metadata-hostname {
+    font-size: 0.8rem;
+    color: rgba(255, 255, 255, 0.5);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  .fallback-title {
+    font-size: 1.05rem;
+    font-weight: 600;
+    margin: 0;
+    color: #ffffff;
+    line-height: 1.3;
+  }
+
+  .fallback-message {
+    font-size: 0.85rem;
+    color: #f25d84;
+    margin: 0;
+    line-height: 1.4;
+  }
+
+  .fallback-button {
+    text-align: center;
+    width: 100%;
+    display: block;
+    box-sizing: border-box;
+    margin-top: auto;
+    padding: 0.6rem;
+    border-radius: 0.5rem;
+    text-decoration: none;
+  }
+}

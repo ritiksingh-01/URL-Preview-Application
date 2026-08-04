@@ -15,11 +15,9 @@ function normalizeUrl(inputUrl) {
   try {
     return new URL(trimmedUrl).toString();
   } catch (err) {
-    console.log(err)
     try {
       return new URL(`https://${trimmedUrl}`).toString();
     } catch (fallbackError) {
-        console.log(fallbackError)
       return "";
     }
   }
@@ -28,7 +26,7 @@ function normalizeUrl(inputUrl) {
 function buildPreviewUrl(inputUrl) {
   const normalizedUrl = normalizeUrl(inputUrl);
 
-  if (!normalizedUrl) {
+  if (!normalizedUrl || normalizedUrl.includes("justdial.com")) {
     return "";
   }
 
@@ -39,6 +37,14 @@ function getSavedUrlId(savedUrl) {
   return savedUrl?._id || savedUrl?.id || "";
 }
 
+const getPreviewImageSrc = (previewUrl) => {
+  if (!previewUrl) return "";
+  if (previewUrl.startsWith("/uploads/")) {
+    return `http://localhost:3000${previewUrl}`;
+  }
+  return previewUrl;
+};
+
 const Home = () => {
   const { user, loading, handleLogout } = useAuth();
   const navigate = useNavigate();
@@ -47,6 +53,7 @@ const Home = () => {
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [deletingUrlId, setDeletingUrlId] = useState("");
+  const [activePreview, setActivePreview] = useState(null);
 
   useEffect(() => {
     const loadSavedUrls = async () => {
@@ -72,6 +79,7 @@ const Home = () => {
   const clearUrlInput = () => {
     setUrl("");
     setError("");
+    setActivePreview(null);
   };
 
   const handleSubmit = async (event) => {
@@ -86,9 +94,9 @@ const Home = () => {
     setIsSubmitting(true);
     try {
       const normalizedUrl = normalizeUrl(url);
-      const previewUrlForSave = buildPreviewUrl(url);
-      const data = await createSavedUrl({ url: normalizedUrl || url, previewUrl: previewUrlForSave });
+      const data = await createSavedUrl({ url: normalizedUrl || url });
       setSavedUrls((currentUrls) => [data.savedUrl, ...currentUrls]);
+      setActivePreview(data.savedUrl);
       setUrl("");
     } catch (submitError) {
       setError(submitError?.response?.data?.message || "Unable to save this URL.");
@@ -170,7 +178,10 @@ const Home = () => {
               name="website-url"
               placeholder="https://example.com"
               value={url}
-              onChange={(event) => setUrl(event.target.value)}
+              onChange={(event) => {
+                setUrl(event.target.value);
+                setActivePreview(null);
+              }}
             />
             {url ? (
               <button className="button secondary-button" type="button" onClick={clearUrlInput}>
@@ -189,7 +200,69 @@ const Home = () => {
             <h2>Live preview</h2>
             <p>This is the preview for the URL you are typing now.</p>
           </div>
-          {previewUrl ? (
+          {activePreview ? (
+            <div className="preview-card">
+              {activePreview.previewType === "screenshot" && (
+                <img
+                  src={getPreviewImageSrc(activePreview.previewUrl)}
+                  title="Website preview"
+                  alt="Website preview"
+                  onError={(event) => {
+                    event.currentTarget.alt = "Preview image could not load for this URL.";
+                  }}
+                />
+              )}
+              {activePreview.previewType === "metadata" && (
+                <div className="metadata-preview">
+                  <div className="metadata-header">
+                    {activePreview.favicon && (
+                      <img
+                        src={getPreviewImageSrc(activePreview.favicon)}
+                        alt="Favicon"
+                        className="metadata-favicon"
+                        onError={(e) => { e.target.style.display = 'none'; }}
+                      />
+                    )}
+                    <span className="metadata-hostname">{activePreview.hostname}</span>
+                  </div>
+                  <h3 className="metadata-title">{activePreview.title || activePreview.hostname}</h3>
+                  {activePreview.description && (
+                    <p className="metadata-description">{activePreview.description}</p>
+                  )}
+                  {activePreview.image && (
+                    <img
+                      src={getPreviewImageSrc(activePreview.image)}
+                      alt={activePreview.title}
+                      className="metadata-image"
+                      onError={(e) => { e.target.style.display = 'none'; }}
+                    />
+                  )}
+                </div>
+              )}
+              {activePreview.previewType === "fallback" && (
+                <div className="fallback-preview">
+                  <div className="metadata-header">
+                    {activePreview.favicon ? (
+                      <img
+                        src={getPreviewImageSrc(activePreview.favicon)}
+                        alt="Favicon"
+                        className="metadata-favicon"
+                        onError={(e) => { e.target.style.display = 'none'; }}
+                      />
+                    ) : (
+                      <div className="fallback-favicon-placeholder">🌐</div>
+                    )}
+                    <span className="metadata-hostname">{activePreview.hostname}</span>
+                  </div>
+                  <h3 className="fallback-title">{activePreview.title || activePreview.hostname}</h3>
+                  <p className="fallback-message">Website preview is restricted by the target website.</p>
+                  <a href={activePreview.url} target="_blank" rel="noopener noreferrer" className="button primary-button fallback-button">
+                    Open Website
+                  </a>
+                </div>
+              )}
+            </div>
+          ) : previewUrl ? (
             <div className="preview-card">
               <img
                 src={previewUrl}
@@ -201,7 +274,11 @@ const Home = () => {
               />
             </div>
           ) : (
-            <div className="empty-state">Enter a valid website URL to see a preview.</div>
+            <div className="empty-state">
+              {url.includes("justdial.com")
+                ? "Live preview is restricted for this website. Click 'Preview & Save' to generate a preview."
+                : "Enter a valid website URL to see a preview."}
+            </div>
           )}
         </section>
 
@@ -215,31 +292,98 @@ const Home = () => {
             <div className="empty-state">No saved URLs yet. Add your first link above.</div>
           ) : (
             <div className="saved-grid">
-              {savedUrls.map((savedUrl) => (
-                <article className="saved-card" key={getSavedUrlId(savedUrl)}>
-                  <button
-                    className="saved-card-close-button"
-                    type="button"
-                    onClick={() => handleDeleteSavedUrl(getSavedUrlId(savedUrl))}
-                    disabled={deletingUrlId === getSavedUrlId(savedUrl)}
-                    aria-label={`Delete saved URL ${savedUrl.url}`}
-                    title="Delete saved URL"
-                  >
-                    {deletingUrlId === getSavedUrlId(savedUrl) ? "..." : "×"}
-                  </button>
-                  <a href={savedUrl.url} target="_blank" rel="noreferrer">
-                    {savedUrl.url}
-                  </a>
-                  <img
-                    src={savedUrl.previewUrl}
-                    title={`Preview of ${savedUrl.url}`}
-                    alt={`Preview of ${savedUrl.url}`}
-                    onError={(event) => {
-                      event.currentTarget.alt = "Saved preview image could not load.";
-                    }}
-                  />
-                </article>
-              ))}
+              {savedUrls.map((savedUrl) => {
+                const type = savedUrl.previewType || "screenshot";
+                const absolutePreviewUrl = getPreviewImageSrc(savedUrl.previewUrl);
+                const absoluteFavicon = getPreviewImageSrc(savedUrl.favicon);
+                const absoluteMetadataImage = getPreviewImageSrc(savedUrl.image);
+
+                return (
+                  <article className="saved-card" key={getSavedUrlId(savedUrl)}>
+                    <button
+                      className="saved-card-close-button"
+                      type="button"
+                      onClick={() => handleDeleteSavedUrl(getSavedUrlId(savedUrl))}
+                      disabled={deletingUrlId === getSavedUrlId(savedUrl)}
+                      aria-label={`Delete saved URL ${savedUrl.url}`}
+                      title="Delete saved URL"
+                    >
+                      {deletingUrlId === getSavedUrlId(savedUrl) ? "..." : "×"}
+                    </button>
+
+                    {type === "screenshot" && (
+                      <>
+                        <a href={savedUrl.url} target="_blank" rel="noopener noreferrer">
+                          {savedUrl.url}
+                        </a>
+                        {absolutePreviewUrl && (
+                          <img
+                            src={absolutePreviewUrl}
+                            title={`Preview of ${savedUrl.url}`}
+                            alt={`Preview of ${savedUrl.url}`}
+                            onError={(event) => {
+                              event.currentTarget.alt = "Saved preview image could not load.";
+                            }}
+                          />
+                        )}
+                      </>
+                    )}
+
+                    {type === "metadata" && (
+                      <div className="metadata-preview">
+                        <a href={savedUrl.url} target="_blank" rel="noopener noreferrer" className="metadata-link">
+                          <div className="metadata-header">
+                            {absoluteFavicon && (
+                              <img
+                                src={absoluteFavicon}
+                                alt="Favicon"
+                                className="metadata-favicon"
+                                onError={(e) => { e.target.style.display = 'none'; }}
+                              />
+                            )}
+                            <span className="metadata-hostname">{savedUrl.hostname}</span>
+                          </div>
+                          <h3 className="metadata-title">{savedUrl.title || savedUrl.hostname}</h3>
+                          {savedUrl.description && (
+                            <p className="metadata-description">{savedUrl.description}</p>
+                          )}
+                          {absoluteMetadataImage && (
+                            <img
+                              src={absoluteMetadataImage}
+                              alt={savedUrl.title}
+                              className="metadata-image"
+                              onError={(e) => { e.target.style.display = 'none'; }}
+                            />
+                          )}
+                        </a>
+                      </div>
+                    )}
+
+                    {type === "fallback" && (
+                      <div className="fallback-preview">
+                        <div className="metadata-header">
+                          {absoluteFavicon ? (
+                            <img
+                              src={absoluteFavicon}
+                              alt="Favicon"
+                              className="metadata-favicon"
+                              onError={(e) => { e.target.style.display = 'none'; }}
+                            />
+                          ) : (
+                            <div className="fallback-favicon-placeholder">🌐</div>
+                          )}
+                          <span className="metadata-hostname">{savedUrl.hostname}</span>
+                        </div>
+                        <h3 className="fallback-title">{savedUrl.title || savedUrl.hostname}</h3>
+                        <p className="fallback-message">Website preview is restricted by the target website.</p>
+                        <a href={savedUrl.url} target="_blank" rel="noopener noreferrer" className="button primary-button fallback-button">
+                          Open Website
+                        </a>
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
             </div>
           )}
         </section>

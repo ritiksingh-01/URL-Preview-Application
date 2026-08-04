@@ -14,9 +14,9 @@ export async function getSavedUrls() {
   }
 }
 
-export async function createSavedUrl({ url, previewUrl }) {
+export async function createSavedUrl({ url }) {
   try {
-    const response = await api.post("/api/urls", { url, previewUrl });
+    const response = await api.post("/api/urls", { url });
     return response.data;
   } catch (error) {
     throw error;
