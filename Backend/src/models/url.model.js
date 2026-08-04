@@ -49,6 +49,7 @@ const urlSchema = new mongoose.Schema(
         "selenium",
         "crawlee",
         "browserless",
+        "thumio",
         "microlink",
         "link-preview-js",
         "metadata",

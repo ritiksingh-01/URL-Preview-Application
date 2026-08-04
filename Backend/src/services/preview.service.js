@@ -665,7 +665,27 @@ async function generatePreview(url) {
     console.log(`[SELENIUM_FAILED] ${sanitizeErrorMessage(error.message)}`);
   }
 
-  // 4. Browserless
+// 5. Thum.io Cloud Screenshot Engine (for server deployment without local Chrome)
+async function captureWithThumIo(normalizedUrl) {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 9000);
+  try {
+    const thumUrl = `https://image.thum.io/get/width/1280/crop/800/${normalizedUrl}`;
+    const res = await fetch(thumUrl, { signal: controller.signal });
+    if (!res.ok) throw new Error(`Thum.io HTTP status ${res.status}`);
+    const arrayBuffer = await res.arrayBuffer();
+    const buffer = Buffer.from(arrayBuffer);
+    if (buffer.length < 5000) {
+      throw new Error("Thum.io returned empty screenshot");
+    }
+    const contentType = res.headers.get("content-type") || "image/png";
+    return `data:${contentType};base64,${buffer.toString("base64")}`;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+// 4. Browserless
   console.log("[PREVIEW] Trying Browserless");
   try {
     const relativeScreenshotPath = await captureWithBrowserless(normalizedUrl);
@@ -680,6 +700,23 @@ async function generatePreview(url) {
     };
   } catch (error) {
     console.log(`[BROWSERLESS_FAILED] ${sanitizeErrorMessage(error.message)}`);
+  }
+
+  // 5. Thum.io Cloud Screenshot Engine
+  console.log("[PREVIEW] Trying Thum.io Cloud Screenshot");
+  try {
+    const screenshotDataUri = await captureWithThumIo(normalizedUrl);
+    console.log("[THUMIO_SUCCESS]");
+    return {
+      type: "screenshot",
+      provider: "thumio",
+      previewUrl: screenshotDataUri,
+      title: urlObj.hostname,
+      hostname: urlObj.hostname,
+      favicon: `${urlObj.protocol}//${urlObj.hostname}/favicon.ico`,
+    };
+  } catch (error) {
+    console.log(`[THUMIO_FAILED] ${sanitizeErrorMessage(error.message)}`);
   }
 
   // 5. Native Metadata
