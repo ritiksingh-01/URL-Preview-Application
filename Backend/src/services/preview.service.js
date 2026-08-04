@@ -595,7 +595,31 @@ function extractSmartSlugMetadata(urlStr) {
   }
 }
 
-// Pipeline Order (Crawlee -> Playwright -> Selenium -> Browserless -> Metadata -> Smart Slug -> Fallback)
+// Pipeline Order (Crawlee -> Playwright -> Selenium -> Browserless -> Thum.io -> Metadata -> Smart Slug -> Fallback)
+
+// Cloud Screenshot Engine: works on cloud servers that have no local Chrome installed
+async function captureWithThumIo(normalizedUrl) {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 9000);
+  try {
+    const thumUrl = `https://image.thum.io/get/width/1280/crop/800/${normalizedUrl}`;
+    const res = await fetch(thumUrl, { signal: controller.signal });
+    if (!res.ok) throw new Error(`Thum.io HTTP status ${res.status}`);
+    const contentType = res.headers.get("content-type") || "";
+    if (!contentType.includes("image")) {
+      throw new Error(`Thum.io returned non-image content-type: ${contentType}`);
+    }
+    const arrayBuffer = await res.arrayBuffer();
+    const buffer = Buffer.from(arrayBuffer);
+    if (buffer.length < 5000) {
+      throw new Error("Thum.io returned empty screenshot");
+    }
+    return `data:image/png;base64,${buffer.toString("base64")}`;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
 async function generatePreview(url) {
   const trimmedUrl = url?.trim();
   let normalizedUrl = null;
@@ -614,32 +638,17 @@ async function generatePreview(url) {
   const urlObj = new URL(normalizedUrl);
   console.log(`\n[PREVIEW_START] ${urlObj.hostname}`);
 
-  // WAF Anti-Bot Direct Handler: Deep listing URLs on sites like Justdial block all cloud screenshot services.
-  if (urlObj.hostname.includes("justdial.com") && urlObj.pathname.length > 5) {
-    console.log("[PREVIEW] WAF-restricted deep path detected. Routing directly to Smart Slug Extractor.");
-    const smartMeta = extractSmartSlugMetadata(normalizedUrl);
-    if (smartMeta && smartMeta.title) {
-      return {
-        type: "metadata",
-        provider: "metadata",
-        previewUrl: smartMeta.favicon,
-        title: smartMeta.title,
-        description: smartMeta.description,
-        favicon: smartMeta.favicon,
-        hostname: smartMeta.hostname,
-      };
-    }
-  }
-
   // 1. Crawlee
+  // Tries to capture a real screenshot. Content validation inside rejects
+  // blank pages and "Access Denied" responses from WAF-protected sites.
   console.log("[PREVIEW] Trying Crawlee");
   try {
-    const relativeScreenshotPath = await captureWithCrawlee(normalizedUrl);
+    const screenshotPath = await captureWithCrawlee(normalizedUrl);
     console.log("[CRAWLEE_SUCCESS]");
     return {
       type: "screenshot",
       provider: "crawlee",
-      previewUrl: relativeScreenshotPath,
+      previewUrl: screenshotPath,
       title: urlObj.hostname,
       hostname: urlObj.hostname,
       favicon: `${urlObj.protocol}//${urlObj.hostname}/favicon.ico`,
@@ -649,14 +658,15 @@ async function generatePreview(url) {
   }
 
   // 2. Playwright
+  // Independent browser instance with different stealth fingerprint.
   console.log("[PREVIEW] Trying Playwright");
   try {
-    const relativeScreenshotPath = await captureWithPlaywright(normalizedUrl);
+    const screenshotPath = await captureWithPlaywright(normalizedUrl);
     console.log("[PLAYWRIGHT_SUCCESS]");
     return {
       type: "screenshot",
       provider: "playwright",
-      previewUrl: relativeScreenshotPath,
+      previewUrl: screenshotPath,
       title: urlObj.hostname,
       hostname: urlObj.hostname,
       favicon: `${urlObj.protocol}//${urlObj.hostname}/favicon.ico`,
@@ -666,14 +676,15 @@ async function generatePreview(url) {
   }
 
   // 3. Selenium
+  // Different browser driver stack — different network fingerprint from Playwright.
   console.log("[PREVIEW] Trying Selenium");
   try {
-    const relativeScreenshotPath = await captureWithSelenium(normalizedUrl);
+    const screenshotPath = await captureWithSelenium(normalizedUrl);
     console.log("[SELENIUM_SUCCESS]");
     return {
       type: "screenshot",
       provider: "selenium",
-      previewUrl: relativeScreenshotPath,
+      previewUrl: screenshotPath,
       title: urlObj.hostname,
       hostname: urlObj.hostname,
       favicon: `${urlObj.protocol}//${urlObj.hostname}/favicon.ico`,
@@ -682,35 +693,16 @@ async function generatePreview(url) {
     console.log(`[SELENIUM_FAILED] ${sanitizeErrorMessage(error.message)}`);
   }
 
-// 5. Thum.io Cloud Screenshot Engine (for server deployment without local Chrome)
-async function captureWithThumIo(normalizedUrl) {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 9000);
-  try {
-    const thumUrl = `https://image.thum.io/get/width/1280/crop/800/${normalizedUrl}`;
-    const res = await fetch(thumUrl, { signal: controller.signal });
-    if (!res.ok) throw new Error(`Thum.io HTTP status ${res.status}`);
-    const arrayBuffer = await res.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
-    if (buffer.length < 5000) {
-      throw new Error("Thum.io returned empty screenshot");
-    }
-    const contentType = res.headers.get("content-type") || "image/png";
-    return `data:${contentType};base64,${buffer.toString("base64")}`;
-  } finally {
-    clearTimeout(timeoutId);
-  }
-}
-
-// 4. Browserless
+  // 4. Browserless
+  // Cloud browser service with its own IP pool — different origin from local engines.
   console.log("[PREVIEW] Trying Browserless");
   try {
-    const relativeScreenshotPath = await captureWithBrowserless(normalizedUrl);
+    const screenshotPath = await captureWithBrowserless(normalizedUrl);
     console.log("[BROWSERLESS_SUCCESS]");
     return {
       type: "screenshot",
       provider: "browserless",
-      previewUrl: relativeScreenshotPath,
+      previewUrl: screenshotPath,
       title: urlObj.hostname,
       hostname: urlObj.hostname,
       favicon: `${urlObj.protocol}//${urlObj.hostname}/favicon.ico`,
@@ -719,8 +711,10 @@ async function captureWithThumIo(normalizedUrl) {
     console.log(`[BROWSERLESS_FAILED] ${sanitizeErrorMessage(error.message)}`);
   }
 
-  // 5. Thum.io Cloud Screenshot Engine
-  console.log("[PREVIEW] Trying Thum.io Cloud Screenshot");
+  // 5. Thum.io
+  // External screenshot CDN — uses its own dedicated IP range.
+  // Content-type validation rejects non-image (HTML error pages).
+  console.log("[PREVIEW] Trying Thum.io");
   try {
     const screenshotDataUri = await captureWithThumIo(normalizedUrl);
     console.log("[THUMIO_SUCCESS]");
@@ -736,8 +730,9 @@ async function captureWithThumIo(normalizedUrl) {
     console.log(`[THUMIO_FAILED] ${sanitizeErrorMessage(error.message)}`);
   }
 
-  // 5. Native Metadata
-  console.log("[PREVIEW] Trying metadata");
+  // 6. Native Metadata (HTTP fetch + HTML parsing — no browser needed)
+  // Works for sites that serve HTML openly but block headless browsers.
+  console.log("[PREVIEW] Trying Metadata");
   try {
     const metadata = await extractMetadata(normalizedUrl);
     console.log("[METADATA_SUCCESS]");
@@ -755,7 +750,9 @@ async function captureWithThumIo(normalizedUrl) {
     console.log(`[METADATA_FAILED] ${sanitizeErrorMessage(error.message)}`);
   }
 
-  // 6. Intelligent Slug Extractor (Smart Fallback for WAF-restricted URLs)
+  // 7. Smart Slug Extractor
+  // Last resort for WAF-restricted URLs (e.g. Justdial deep listing pages).
+  // Reads structured info from the URL path itself — no HTTP request needed.
   console.log("[PREVIEW] Trying Smart Slug Extractor");
   try {
     const smartMeta = extractSmartSlugMetadata(normalizedUrl);
@@ -775,7 +772,7 @@ async function captureWithThumIo(normalizedUrl) {
     console.log(`[SLUG_EXTRACTOR_FAILED] ${err.message}`);
   }
 
-  // 7. Fallback
+  // 8. Fallback — always returns something, never crashes the request
   console.log("[FALLBACK_CREATED]");
   return {
     type: "fallback",
