@@ -7,7 +7,12 @@ const path = require("path")
 
 const app = express();
 
-const allowedOrigins = ["http://localhost:5173", "http://localhost:5174"];
+const allowedOrigins = [
+  "http://localhost:5173",
+  "http://localhost:5174",
+  "https://url-preview-application.vercel.app",
+  ...(process.env.CLIENT_URL ? [process.env.CLIENT_URL] : []),
+];
 app.use(cors({
     origin : function (origin, callback) {
       if (!origin || allowedOrigins.indexOf(origin) !== -1) {

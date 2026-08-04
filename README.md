@@ -16,10 +16,14 @@ A full-stack web application that generates rich link previews for any URL. User
   - [3. Frontend Setup](#3-frontend-setup)
 - [Environment Variables](#environment-variables)
 - [API Reference](#api-reference)
+- [Deployment](#deployment)
+  - [Frontend — Vercel](#frontend--vercel)
+  - [Backend — Render](#backend--render)
 - [Scripts](#scripts)
 - [Contributing](#contributing)
 
 ---
+
 
 ## ✨ Features
 
@@ -227,7 +231,68 @@ Base URL: `http://localhost:3000`
 
 ---
 
+## 🚀 Deployment
+
+### Frontend — Vercel
+
+The frontend is deployed at **https://url-preview-application.vercel.app**
+
+Vercel auto-deploys from the `Frontend/` directory on every push. No extra configuration is needed.
+
+---
+
+### Backend — Render
+
+#### Option A — Auto-deploy with `render.yaml` (recommended)
+
+A [`render.yaml`](./render.yaml) is included at the project root. Simply:
+
+1. Go to [render.com](https://render.com) → **New** → **Blueprint**
+2. Connect your GitHub repository
+3. Render will detect `render.yaml` and configure the service automatically
+4. In the **Environment** tab, add your secret env vars:
+
+| Key | Value |
+|---|---|
+| `MONGO_URI` | Your MongoDB Atlas connection string |
+| `JWT_SECRET` | A long random secret string |
+| `BROWSERLESS_TOKEN` | *(Optional)* Your Browserless.io token |
+
+#### Option B — Manual setup on Render
+
+1. Go to [render.com](https://render.com) → **New** → **Web Service**
+2. Connect your GitHub repo
+3. Set the **Root Directory** to `Backend`
+4. Fill in the build & start commands:
+
+| Setting | Value |
+|---|---|
+| **Build Command** | `npm install && npm run build` |
+| **Start Command** | `npm start` |
+| **Node Version** | `18` or higher |
+
+5. Add the environment variables listed in the table above
+6. Click **Deploy**
+
+#### ⚠️ Important — Cookie / SameSite note
+
+Because the frontend (Vercel) and backend (Render) are on **different domains**, JWT cookies set with `SameSite=Strict` or `SameSite=Lax` will be blocked by the browser.
+
+Make sure your auth cookie is set with:
+```js
+res.cookie("token", token, {
+  httpOnly: true,
+  secure: true,        // required for cross-origin HTTPS
+  sameSite: "none",    // required for cross-origin requests
+});
+```
+
+If you see 401 errors on the production frontend even after login, this is the most likely cause.
+
+---
+
 ## 📜 Scripts
+
 
 ### Backend
 
