@@ -29,11 +29,13 @@ function getSavedUrlId(savedUrl) {
 
 const getPreviewImageSrc = (previewUrl) => {
   if (!previewUrl) return "";
-  if (previewUrl.startsWith("data:")) {
+  if (previewUrl.startsWith("data:") || previewUrl.startsWith("http://") || previewUrl.startsWith("https://")) {
     return previewUrl;
   }
-  if (previewUrl.startsWith("/uploads/")) {
-    return `${import.meta.env.VITE_API_URL || "http://localhost:3000"}${previewUrl}`;
+  if (previewUrl.startsWith("/uploads/") || previewUrl.startsWith("uploads/")) {
+    const cleanPath = previewUrl.startsWith("/") ? previewUrl : `/${previewUrl}`;
+    const baseUrl = (import.meta.env.VITE_API_URL || "http://localhost:3000").replace(/\/+$/, "");
+    return `${baseUrl}${cleanPath}`;
   }
   return previewUrl;
 };
@@ -47,6 +49,11 @@ const Home = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [deletingUrlId, setDeletingUrlId] = useState("");
   const [activePreview, setActivePreview] = useState(null);
+  const [failedImages, setFailedImages] = useState({});
+
+  const handleImageError = (key) => {
+    setFailedImages((prev) => ({ ...prev, [key]: true }));
+  };
 
   useEffect(() => {
     const loadSavedUrls = async () => {
@@ -194,14 +201,35 @@ const Home = () => {
           {activePreview ? (
             <div className="preview-card">
               {(activePreview.previewType === "screenshot" || activePreview.type === "screenshot") && (
-                <img
-                  src={getPreviewImageSrc(activePreview.previewUrl)}
-                  title="Website preview"
-                  alt="Website preview"
-                  onError={(event) => {
-                    event.currentTarget.alt = "Preview image could not load for this URL.";
-                  }}
-                />
+                !failedImages["active_preview"] && getPreviewImageSrc(activePreview.previewUrl) ? (
+                  <img
+                    src={getPreviewImageSrc(activePreview.previewUrl)}
+                    title="Website preview"
+                    alt="Website preview"
+                    onError={() => handleImageError("active_preview")}
+                  />
+                ) : (
+                  <div className="fallback-preview">
+                    <div className="metadata-header">
+                      {activePreview.favicon ? (
+                        <img
+                          src={getPreviewImageSrc(activePreview.favicon)}
+                          alt="Favicon"
+                          className="metadata-favicon"
+                          onError={(e) => { e.target.style.display = 'none'; }}
+                        />
+                      ) : (
+                        <div className="fallback-favicon-placeholder">🌐</div>
+                      )}
+                      <span className="metadata-hostname">{activePreview.hostname || activePreview.url}</span>
+                    </div>
+                    <h3 className="fallback-title">{activePreview.title || activePreview.hostname || activePreview.url}</h3>
+                    {activePreview.description && <p className="fallback-message">{activePreview.description}</p>}
+                    <a href={activePreview.url} target="_blank" rel="noopener noreferrer" className="button primary-button fallback-button">
+                      Open Website
+                    </a>
+                  </div>
+                )
               )}
               {(activePreview.previewType === "metadata" || activePreview.type === "metadata") && (
                 <div className="metadata-preview">
@@ -290,21 +318,40 @@ const Home = () => {
                     </button>
 
                     {type === "screenshot" && (
-                      <>
-                        <a href={savedUrl.url} target="_blank" rel="noopener noreferrer">
-                          {savedUrl.url}
-                        </a>
-                        {absolutePreviewUrl && (
+                      !failedImages[getSavedUrlId(savedUrl)] && absolutePreviewUrl ? (
+                        <>
+                          <a href={savedUrl.url} target="_blank" rel="noopener noreferrer">
+                            {savedUrl.url}
+                          </a>
                           <img
                             src={absolutePreviewUrl}
                             title={`Preview of ${savedUrl.url}`}
                             alt={`Preview of ${savedUrl.url}`}
-                            onError={(event) => {
-                              event.currentTarget.alt = "Saved preview image could not load.";
-                            }}
+                            onError={() => handleImageError(getSavedUrlId(savedUrl))}
                           />
-                        )}
-                      </>
+                        </>
+                      ) : (
+                        <div className="fallback-preview">
+                          <div className="metadata-header">
+                            {absoluteFavicon ? (
+                              <img
+                                src={absoluteFavicon}
+                                alt="Favicon"
+                                className="metadata-favicon"
+                                onError={(e) => { e.target.style.display = 'none'; }}
+                              />
+                            ) : (
+                              <div className="fallback-favicon-placeholder">🌐</div>
+                            )}
+                            <span className="metadata-hostname">{savedUrl.hostname || savedUrl.url}</span>
+                          </div>
+                          <h3 className="fallback-title">{savedUrl.title || savedUrl.hostname || savedUrl.url}</h3>
+                          {savedUrl.description && <p className="fallback-message">{savedUrl.description}</p>}
+                          <a href={savedUrl.url} target="_blank" rel="noopener noreferrer" className="button primary-button fallback-button">
+                            Open Website
+                          </a>
+                        </div>
+                      )
                     )}
 
                     {type === "metadata" && (

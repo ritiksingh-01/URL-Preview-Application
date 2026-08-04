@@ -3,7 +3,6 @@ const { chromium } = require("playwright");
 const { Builder } = require("selenium-webdriver");
 const chrome = require("selenium-webdriver/chrome");
 const { Configuration, RequestQueue, PlaywrightCrawler } = require("crawlee");
-const { getLinkPreview } = require("link-preview-js");
 const dns = require("dns").promises;
 const net = require("net");
 
@@ -18,6 +17,10 @@ const BLOCKED_INDICATORS = [
   "cloudflare",
   "attention required!",
   "just a moment...",
+  "edgesuite.net",
+  "reference #",
+  "you don't have permission to access",
+  "akamai",
 ];
 
 // Phase 1: Fixed Block & Challenge Detection Helper
@@ -179,10 +182,22 @@ async function waitForPreviewReady(page, options = {}) {
   return Date.now() - startTime;
 }
 
-// 1. Crawlee Screenshot Generator (Job-Isolated with Adaptive Readiness & Chrome Channel)
+const USER_AGENTS = [
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36",
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:122.0) Gecko/20100101 Firefox/122.0",
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36 Edg/121.0.0.0",
+];
+
+function getRandomUserAgent() {
+  return USER_AGENTS[Math.floor(Math.random() * USER_AGENTS.length)];
+}
+
+// 1. Crawlee Screenshot Generator (Job-Isolated with Adaptive Readiness, Stealth & Chrome Channel)
 async function captureWithCrawlee(normalizedUrl) {
   const jobId = crypto.randomUUID();
   const urlObj = new URL(normalizedUrl);
+  const userAgent = getRandomUserAgent();
   console.log(`[CRAWLEE_JOB_START] ${jobId} ${urlObj.hostname}`);
 
   let relativeScreenshotPath = null;
@@ -203,10 +218,20 @@ async function captureWithCrawlee(normalizedUrl) {
         launchOptions: {
           channel: "chrome",
           headless: true,
-          args: ["--disable-gpu", "--no-sandbox"],
+          args: [
+            "--disable-gpu",
+            "--no-sandbox",
+            "--disable-dev-shm-usage",
+            "--disable-blink-features=AutomationControlled",
+            `--user-agent=${userAgent}`,
+          ],
         },
       },
       async requestHandler({ page, response }) {
+        await page.addInitScript(() => {
+          Object.defineProperty(navigator, "webdriver", { get: () => undefined });
+        }).catch(() => {});
+
         if (!response || response.status() >= 400) {
           throw new Error(`HTTP status ${response ? response.status() : "none"}`);
         }
@@ -259,17 +284,33 @@ async function captureWithCrawlee(normalizedUrl) {
   return relativeScreenshotPath;
 }
 
-// 2. Playwright Screenshot Generator (Fallback Engine)
+// 2. Playwright Screenshot Generator (Fallback Engine with Stealth)
 async function captureWithPlaywright(normalizedUrl) {
   let browser;
+  const userAgent = getRandomUserAgent();
   try {
-    browser = await chromium.launch({ headless: true, args: ["--disable-gpu", "--no-sandbox"] });
-    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    browser = await chromium.launch({
+      headless: true,
+      args: [
+        "--disable-gpu",
+        "--no-sandbox",
+        "--disable-dev-shm-usage",
+        "--disable-blink-features=AutomationControlled",
+        `--user-agent=${userAgent}`,
+      ],
+    });
+    const context = await browser.newContext({
+      userAgent,
+      viewport: { width: 1280, height: 800 },
+    });
     const page = await context.newPage();
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "webdriver", { get: () => undefined });
+    }).catch(() => {});
 
     const response = await page.goto(normalizedUrl, {
       waitUntil: "domcontentloaded",
-      timeout: 5000,
+      timeout: 6000,
     });
 
     if (!response || response.status() >= 400) {
@@ -294,15 +335,24 @@ async function captureWithPlaywright(normalizedUrl) {
   }
 }
 
-// 3. Selenium Screenshot Generator (Fallback Engine)
+// 3. Selenium Screenshot Generator (Fallback Engine with Stealth)
 async function captureWithSelenium(normalizedUrl) {
   let driver;
+  const userAgent = getRandomUserAgent();
   try {
     const options = new chrome.Options();
-    options.addArguments("--headless=new", "--no-sandbox", "--disable-gpu", "--window-size=1280,800");
+    options.addArguments(
+      "--headless=new",
+      "--no-sandbox",
+      "--disable-gpu",
+      "--disable-dev-shm-usage",
+      "--disable-blink-features=AutomationControlled",
+      `--user-agent=${userAgent}`,
+      "--window-size=1280,800"
+    );
 
     driver = await new Builder().forBrowser("chrome").setChromeOptions(options).build();
-    await driver.manage().setTimeouts({ pageLoad: 5000, script: 5000 });
+    await driver.manage().setTimeouts({ pageLoad: 6000, script: 6000 });
 
     await driver.get(normalizedUrl);
     await driver.sleep(1000);
@@ -324,44 +374,51 @@ async function captureWithSelenium(normalizedUrl) {
   }
 }
 
-// 4. Browserless Screenshot API Fallback
+// 4. Browserless Screenshot API Fallback (with Anti-Bot Content Validation)
 async function captureWithBrowserless(normalizedUrl) {
   const token = process.env.BROWSERLESS_TOKEN;
   if (!token) {
     throw new Error("BROWSERLESS_TOKEN environment variable is not configured");
   }
 
-  const code = `
-    export default async ({ page, context }) => {
-      const { url } = context;
-      await page.setViewport({ width: 1280, height: 800 });
-
-      const response = await page.goto(url, { waitUntil: "domcontentloaded", timeout: 5000 });
-      if (!response || response.status() >= 400) throw new Error("HTTP Status Error " + (response ? response.status() : "none"));
-
-      const title = await page.title();
-      const bodyText = await page.evaluate(() => (document.body ? document.body.innerText || "" : ""));
-      const indicators = ["captcha", "access denied", "403 forbidden", "security challenge", "cloudflare", "attention required!"];
-      for (const ind of indicators) {
-        if (title.toLowerCase().includes(ind) || bodyText.toLowerCase().includes(ind)) {
-          throw new Error("Target page returned access denied or challenge: " + ind);
-        }
-      }
-
-      await new Promise(resolve => setTimeout(resolve, 600));
-      const screenshot = await page.screenshot({ type: "png" });
-
-      return {
-        data: screenshot.toString("base64"),
-        type: "text/plain"
-      };
-    };
-  `;
-
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 5000);
+  const timeoutId = setTimeout(() => controller.abort(), 9000);
   try {
-    const response = await fetch(
+    const code = `
+      export default async ({ page, context }) => {
+        const { url } = context;
+        await page.setViewport({ width: 1280, height: 800 });
+        const response = await page.goto(url, { waitUntil: "domcontentloaded", timeout: 6000 });
+        if (!response || response.status() >= 400) {
+          throw new Error("HTTP Status Error " + (response ? response.status() : "none"));
+        }
+        const title = await page.title();
+        const bodyText = await page.evaluate(() => (document.body ? document.body.innerText || "" : ""));
+        const indicators = [
+          "captcha",
+          "access denied",
+          "403 forbidden",
+          "security challenge",
+          "cloudflare",
+          "attention required!",
+          "just a moment...",
+          "edgesuite.net",
+          "reference #",
+          "you don't have permission to access",
+          "akamai"
+        ];
+        for (const ind of indicators) {
+          if (title.toLowerCase().includes(ind) || bodyText.toLowerCase().includes(ind)) {
+            throw new Error("Target page returned access denied or challenge: " + ind);
+          }
+        }
+        await new Promise(resolve => setTimeout(resolve, 600));
+        const screenshot = await page.screenshot({ type: "png", encoding: "base64" });
+        return { data: screenshot, type: "text/plain" };
+      };
+    `;
+
+    const funcResponse = await fetch(
       `https://chrome.browserless.io/function?token=${token}&stealth=true`,
       {
         method: "POST",
@@ -371,8 +428,8 @@ async function captureWithBrowserless(normalizedUrl) {
       }
     );
 
-    if (!response.ok) {
-      const errText = await response.text();
+    if (!funcResponse.ok) {
+      const errText = await funcResponse.text();
       let cleanError = errText;
       try {
         const parsed = JSON.parse(errText);
@@ -381,41 +438,28 @@ async function captureWithBrowserless(normalizedUrl) {
       throw new Error(`Browserless error: ${cleanError}`);
     }
 
-    const base64Data = await response.text();
-    const buffer = Buffer.from(base64Data, "base64");
-    if (buffer.length < 5000) {
-      throw new Error("Browserless returned blank screenshot");
+    const json = await funcResponse.json().catch(async () => {
+      const rawText = await funcResponse.text();
+      return { data: rawText };
+    });
+
+    let buffer;
+    if (typeof json.data === "string" && json.data.includes(",")) {
+      const nums = json.data.split(",").map(Number);
+      buffer = Buffer.from(nums);
+    } else if (typeof json.data === "string") {
+      buffer = Buffer.from(json.data, "base64");
+    } else {
+      throw new Error("Invalid response payload from Browserless function");
+    }
+
+    if (buffer.length < 5000 || buffer.slice(0, 8).toString("hex") !== "89504e470d0a1a0a") {
+      throw new Error("Browserless returned invalid PNG screenshot buffer");
     }
     return saveScreenshotLocally(buffer);
   } finally {
     clearTimeout(timeoutId);
   }
-}
-
-// 5. link-preview-js Extractor
-async function extractWithLinkPreviewJs(normalizedUrl) {
-  const data = await getLinkPreview(normalizedUrl, {
-    timeout: 3000,
-  });
-
-  const title = data.title || "";
-  const description = data.description || "";
-  const blockReason = isBlockedOrInvalidContent(title, description);
-  if (blockReason) throw new Error(blockReason);
-
-  if (!title && (!data.images || data.images.length === 0)) {
-    throw new Error("No title or images extracted by link-preview-js");
-  }
-
-  const urlObj = new URL(normalizedUrl);
-  return {
-    title: title || urlObj.hostname,
-    description: description,
-    image: data.images && data.images.length > 0 ? data.images[0] : "",
-    favicon: data.favicons && data.favicons.length > 0 ? data.favicons[0] : `${urlObj.protocol}//${urlObj.hostname}/favicon.ico`,
-    hostname: urlObj.hostname,
-    url: normalizedUrl,
-  };
 }
 
 // Meta parsing helper
@@ -480,7 +524,7 @@ function parseMetadataFromHtml(html, targetUrl) {
   };
 }
 
-// 6. Native Metadata Preview Fallback (Phase 20: Fixed Metadata Validation Bug)
+// 5. Native Metadata Preview Fallback (Phase 20: Fixed Metadata Validation Bug)
 async function extractMetadata(normalizedUrl) {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 2500);
@@ -504,7 +548,54 @@ async function extractMetadata(normalizedUrl) {
   }
 }
 
-// Phase 19: Testing Pipeline Order (Crawlee -> Playwright -> Selenium -> Browserless -> link-preview-js -> Metadata -> Fallback)
+// Smart slug metadata extractor for URLs where live scraping is blocked by anti-bot WAFs
+function extractSmartSlugMetadata(urlStr) {
+  try {
+    const urlObj = new URL(urlStr);
+    const pathname = urlObj.pathname;
+    const segments = pathname.split("/").filter(Boolean);
+
+    let title = "";
+    let description = "";
+
+    // Justdial specific slug structure: /City/Business-Name-Details/ID
+    if (urlObj.hostname.includes("justdial.com")) {
+      if (segments.length >= 2) {
+        const city = segments[0];
+        const rawName = segments[1].replace(/-\d+.*$/, "").replace(/-/g, " ").trim();
+        if (rawName) {
+          title = `${rawName} (${city})`;
+          description = `Justdial listing for ${rawName} in ${city}.`;
+        }
+      }
+    }
+
+    // Generic slug parser for any website path
+    if (!title && segments.length > 0) {
+      const lastSlug = segments[segments.length - 1];
+      const cleanSlug = lastSlug.replace(/[-_]/g, " ").replace(/\.[a-z0-9]+$/i, "").trim();
+      if (cleanSlug.length >= 3 && !/^\d+$/.test(cleanSlug)) {
+        title = cleanSlug.charAt(0).toUpperCase() + cleanSlug.slice(1);
+      }
+    }
+
+    if (!title) {
+      title = urlObj.hostname;
+    }
+
+    return {
+      title,
+      description,
+      hostname: urlObj.hostname,
+      favicon: `https://www.google.com/s2/favicons?domain=${urlObj.hostname}&sz=128`,
+      url: urlStr,
+    };
+  } catch (err) {
+    return null;
+  }
+}
+
+// Pipeline Order (Crawlee -> Playwright -> Selenium -> Browserless -> Metadata -> Smart Slug -> Fallback)
 async function generatePreview(url) {
   const trimmedUrl = url?.trim();
   let normalizedUrl = null;
@@ -523,7 +614,7 @@ async function generatePreview(url) {
   const urlObj = new URL(normalizedUrl);
   console.log(`\n[PREVIEW_START] ${urlObj.hostname}`);
 
-  // 1. Crawlee (Primary Engine for testing)
+  // 1. Crawlee
   console.log("[PREVIEW] Trying Crawlee");
   try {
     const relativeScreenshotPath = await captureWithCrawlee(normalizedUrl);
@@ -591,26 +682,7 @@ async function generatePreview(url) {
     console.log(`[BROWSERLESS_FAILED] ${sanitizeErrorMessage(error.message)}`);
   }
 
-  // 5. link-preview-js
-  console.log("[PREVIEW] Trying link-preview-js");
-  try {
-    const previewData = await extractWithLinkPreviewJs(normalizedUrl);
-    console.log("[LINK_PREVIEW_SUCCESS]");
-    return {
-      type: "metadata",
-      provider: "link-preview-js",
-      previewUrl: previewData.image || previewData.favicon,
-      title: previewData.title,
-      description: previewData.description,
-      image: previewData.image,
-      favicon: previewData.favicon,
-      hostname: previewData.hostname,
-    };
-  } catch (error) {
-    console.log(`[LINK_PREVIEW_FAILED] ${sanitizeErrorMessage(error.message)}`);
-  }
-
-  // 6. Metadata
+  // 5. Native Metadata
   console.log("[PREVIEW] Trying metadata");
   try {
     const metadata = await extractMetadata(normalizedUrl);
@@ -627,6 +699,26 @@ async function generatePreview(url) {
     };
   } catch (error) {
     console.log(`[METADATA_FAILED] ${sanitizeErrorMessage(error.message)}`);
+  }
+
+  // 6. Intelligent Slug Extractor (Smart Fallback for WAF-restricted URLs)
+  console.log("[PREVIEW] Trying Smart Slug Extractor");
+  try {
+    const smartMeta = extractSmartSlugMetadata(normalizedUrl);
+    if (smartMeta && smartMeta.title && smartMeta.title !== urlObj.hostname) {
+      console.log("[SLUG_EXTRACTOR_SUCCESS]");
+      return {
+        type: "metadata",
+        provider: "metadata",
+        previewUrl: smartMeta.favicon,
+        title: smartMeta.title,
+        description: smartMeta.description,
+        favicon: smartMeta.favicon,
+        hostname: smartMeta.hostname,
+      };
+    }
+  } catch (err) {
+    console.log(`[SLUG_EXTRACTOR_FAILED] ${err.message}`);
   }
 
   // 7. Fallback
