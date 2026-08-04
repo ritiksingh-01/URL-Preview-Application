@@ -1,16 +1,30 @@
-# React + Vite
+# Frontend — URL Preview Application
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React 19 + Vite frontend for the URL Preview Application.
 
-Currently, two official plugins are available:
+## Stack
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- **React 19** with React Router v7
+- **Vite** for blazing-fast HMR development
+- **Axios** for API communication
+- **Sass** for styling
 
-## React Compiler
+## Pages
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+| Route | Page | Description |
+|---|---|---|
+| `/` | `Home` | Dashboard — view and manage saved URL previews |
+| `/login` | `Login` | User login |
+| `/register` | `Register` | New user registration |
 
-## Expanding the ESLint configuration
+## Dev Commands
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+```bash
+npm install        # Install dependencies
+npm run dev        # Start dev server → http://localhost:5173
+npm run build      # Production build
+npm run preview    # Preview production build
+npm run lint       # Lint with ESLint
+```
+
+> For full setup instructions, see the [root README](../README.md).
